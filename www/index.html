@@ -510,6 +510,9 @@ html.lowfx #home h1,html.lowfx .suits-deco span,html.lowfx #hCreate,html.lowfx .
 html.lowfx .seat.turn .av::before,html.lowfx .seat .crown,html.lowfx #trump .su,html.lowfx .code,
 html.lowfx .pc.win .card,html.lowfx .screen.on,html.lowfx #home.on>*{animation:none!important}
 html.lowfx #ovRound[data-w="1"]::before{display:none}
+html.lowfx #home h1,html.lowfx .suits-deco{filter:none!important}
+html.lowfx .suits-deco span,html.lowfx .suits-deco .r,html.lowfx #trump .su{text-shadow:none!important}
+html.lowfx .seat.turn .av,html.lowfx .autoBar.on,html.lowfx .autoBar #btnBack,html.lowfx #mBtn.pl::before,html.lowfx .fx-hero,html.lowfx .fx-hero .card{animation:none!important;will-change:auto!important}
 @media (prefers-reduced-motion:reduce){
   .fx-float,#home::before,.btn.pri::after,.btn.gold::after,#ovRound[data-w="1"]::before{display:none}
   #home h1,.suits-deco span,#hCreate,.seat.turn .av::before,.seat .crown,#trump .su,.code,.pc.win .card,.screen.on,#home.on>*{animation:none!important}
@@ -715,6 +718,8 @@ html.lowfx .fx-hero,html.lowfx .fx-hero .card{animation:none!important}
 /* ═══════════ تنظیم: آدرس تابع ربات روی Supabase (بدون اسلش آخر). مثال:
    https://abcdxyz.supabase.co/functions/v1/telegram-bot ═══════════ */
 const FUNCTION_URL = "https://fjwhfzgyrkhowdrtlxhc.supabase.co/functions/v1/hokm";
+// منطقه‌ی سرور Supabase (Settings ← Infrastructure). مثلاً "eu-central-1". اگه پر بشه، تابع همون نزدیکِ دیتابیس اجرا می‌شه و کم‌تر لگ می‌کنه. خالی = پیش‌فرض.
+const REGION = "";
 
 const Q = new URLSearchParams(location.search);
 const DEV = Q.get("dev"); // فقط برای تست محلی؛ سرور واقعی هدر dev رو رد می‌کنه
@@ -961,7 +966,7 @@ async function api(act, body, quiet) {
   for (let k = 0; k < APIS.length; k++) {
     const idx = (apiIdx + k) % APIS.length, ctl = new AbortController(), to = setTimeout(() => ctl.abort(), tmo);
     try {
-      const r = await fetch(APIS[idx] + "/hk/" + act, { method: "POST", headers: { "content-type": "application/json", ...(tgInit() ? { "x-tg-init": tgInit() } : {}), ...guestHdr() }, body: payload, signal: ctl.signal });
+      const r = await fetch(APIS[idx] + "/hk/" + act, { method: "POST", headers: { "content-type": "application/json", ...(REGION ? { "x-region": REGION } : {}), ...(tgInit() ? { "x-tg-init": tgInit() } : {}), ...guestHdr() }, body: payload, signal: ctl.signal });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.error) { const e = new Error(j.error || "net"); e.code = j.error || "net"; e.status = r.status; throw e; }
       if (idx !== apiIdx) { apiIdx = idx; try { localStorage.setItem("hk_api", APIS[idx]); } catch (e2) {} } // این آدرس کار کرد؛ دفعه‌های بعد اول همین
@@ -1666,14 +1671,14 @@ const code = startCode() || (lsGet("hk_last") || "");
 (function () {
   "use strict";
   var root = document.documentElement, q = function (s, r) { return (r || document).querySelector(s); };
-  var fxOn = true; try { fxOn = localStorage.getItem("hk_fx") !== "0"; } catch (e) {}
+  var fxOn = true, fxChosen = false; try { var _fx = localStorage.getItem("hk_fx"); fxChosen = _fx === "0" || _fx === "1"; fxOn = _fx !== "0"; } catch (e) {}
   function applyFx() { root.classList.toggle("lowfx", !fxOn); var b = q("#hFx"); if (b) b.textContent = fxOn ? "✨ افکت‌ها: روشن" : "✨ افکت‌ها: خاموش"; }
 
   /* دکمه‌ی روشن/خاموش افکت‌ها تو صفحه‌ی خانه (برای گوشی‌های ضعیف) */
   var home = q("#home");
   if (home) {
     var fb = document.createElement("button"); fb.className = "btn ghost sm fxbtn"; fb.id = "hFx";
-    fb.addEventListener("click", function () { fxOn = !fxOn; try { localStorage.setItem("hk_fx", fxOn ? "1" : "0"); } catch (e) {} applyFx(); });
+    fb.addEventListener("click", function () { fxOn = !fxOn; fxChosen = true; try { localStorage.setItem("hk_fx", fxOn ? "1" : "0"); } catch (e) {} applyFx(); });
     home.appendChild(fb);
 
     /* خال‌های شناور پس‌زمینه */
@@ -1687,6 +1692,21 @@ const code = startCode() || (lsGet("hk_last") || "");
     home.insertBefore(fl, home.firstChild);
   }
   applyFx();
+
+  /* سنجش خودکار روانیِ گوشی: اگه کاربر انتخابی نکرده و نرخ فریم زیر ~۳۸ بود، افکت‌ها خودکار خاموش می‌شن (با دکمه‌ی ✨ دوباره روشن می‌شه) */
+  if (!fxChosen && window.requestAnimationFrame) {
+    var fts = [], fl0 = 0, fcount = 0;
+    var probe = function (t) {
+      if (fxChosen) return;
+      if (document.hidden) { fl0 = 0; return requestAnimationFrame(probe); }
+      if (fl0) fts.push(t - fl0); fl0 = t;
+      if (++fcount < 150) return requestAnimationFrame(probe);
+      fts = fts.slice(30).sort(function (a, b) { return a - b; }); // ۳۰ فریمِ اول (بالا آمدن صفحه) حساب نمی‌شه
+      var med = fts[fts.length >> 1] || 0, p90 = fts[Math.floor(fts.length * 0.9)] || 0;
+      if (med > 26 || p90 > 50) { fxOn = false; applyFx(); }
+    };
+    requestAnimationFrame(probe);
+  }
 
   /* موج لمس روی دکمه‌ها */
   document.addEventListener("pointerdown", function (e) {
@@ -1824,7 +1844,7 @@ const code = startCode() || (lsGet("hk_last") || "");
     var out = AC.createGain(); out.gain.value = 0; out.connect(MASTER);
     var bus = AC.createGain(); bus.gain.value = 1;
     var dry = AC.createGain(); dry.gain.value = 0.8; bus.connect(dry); dry.connect(out);
-    var len = (AC.sampleRate * 3.2) | 0, ir = AC.createBuffer(2, len, AC.sampleRate);
+    var len = (AC.sampleRate * 1.4) | 0, ir = AC.createBuffer(2, len, AC.sampleRate);
     for (var c = 0; c < 2; c++) { var d = ir.getChannelData(c); for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.7); }
     var cv = AC.createConvolver(); cv.buffer = ir; var rg = AC.createGain(); rg.gain.value = 0.55; bus.connect(cv); cv.connect(rg); rg.connect(out);
     var dl = AC.createDelay(1.5); dl.delayTime.value = BEAT * 0.75; var fb = AC.createGain(); fb.gain.value = 0.34;
