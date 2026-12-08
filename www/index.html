@@ -1046,7 +1046,7 @@ async function api(act, body, quiet) {
     const idx = (apiIdx + k) % APIS.length, ctl = new AbortController(), to = setTimeout(() => ctl.abort(), tmo);
     try {
       const r = await fetch(APIS[idx] + "/hk/" + act, { method: "POST", headers: { "content-type": "application/json", ...(REGION ? { "x-region": REGION } : {}), ...(tgInit() ? { "x-tg-init": tgInit() } : {}), ...guestHdr() }, body: payload, signal: ctl.signal });
-      const j = await r.json().catch(() => ({}));
+      S.lastSrv = r.headers.get("x-srv-ms"); const j = await r.json().catch(() => ({}));
       if (!r.ok || j.error) { const e = new Error(j.error || "net"); e.code = j.error || "net"; e.status = r.status; throw e; }
       if (idx !== apiIdx) { apiIdx = idx; try { localStorage.setItem("hk_api", APIS[idx]); } catch (e2) {} } // این آدرس کار کرد؛ دفعه‌های بعد اول همین
       S.netBad = 0; $("#net").style.display = "none";
@@ -1079,7 +1079,7 @@ function applyView(v) {
 function showRtt() {
   let e = document.getElementById("rtt");
   if (!e) { e = document.createElement("div"); e.id = "rtt"; document.body.appendChild(e); }
-  const ms = S.rtt0 !== undefined ? S.rtt0 : (S.rtt || 0); e.textContent = "📶 " + ms + "ms"; e.className = ms < 450 ? "ok" : ms < 1000 ? "mid" : "bad"; e.style.display = S.code ? "block" : "none";
+  const ms = S.rtt0 !== undefined ? S.rtt0 : (S.rtt || 0); e.textContent = "📶 " + ms + "ms" + (S.rtt0 !== undefined && S.srv0 != null ? " · srv " + S.srv0 : ""); e.className = ms < 450 ? "ok" : ms < 1000 ? "mid" : "bad"; e.style.display = S.code ? "block" : "none";
 }
 async function loop() {
   clearTimeout(S.timer);
@@ -1091,7 +1091,7 @@ async function loop() {
     if (!S.busy) {
       const t0 = performance.now();
       const r = await api("poll", body, true);
-      S.rtt = Math.round(performance.now() - t0); S.nx = typeof r.nx === "number" ? r.nx : -1; if (body.wait) S.lp = !!r.lp || !(r.same && S.rtt < 1500); else S.rtt0 = S.rtt; showRtt();
+      S.rtt = Math.round(performance.now() - t0); S.nx = typeof r.nx === "number" ? r.nx : -1; if (body.wait) S.lp = !!r.lp || !(r.same && S.rtt < 1500); else { S.rtt0 = S.rtt; S.srv0 = S.lastSrv; } showRtt();
       if (r.v) applyView(r.v); else if (r.same) { S.off = r.t - Date.now(); const on = new Set(r.on || []), ch = on.size !== S.on.size || [...on].some((x) => !S.on.has(x)); S.on = on; if (ch) updatePresence(); }
     }
     const v = S.v; d = v && v.fast ? 300 : v && v.phase === "play" ? (v.me >= 0 && v.turn === v.me ? 900 : 450) : 1200; // فقط وقتی long-poll نیست
