@@ -731,9 +731,9 @@ const Q = new URLSearchParams(location.search);
 const DEV = Q.get("dev"); // فقط برای تست محلی؛ سرور واقعی هدر dev رو رد می‌کنه
 /* آدرس‌های جایگزین (آینه) برای وقتی که آدرس اصلی (supabase.co) تو شبکه‌ی کاربر فیلتره و فقط پروکسی تلگرام داره.
    اینجا آدرس پروکسی خودت (مثلاً دامنه‌ی Cloudflare Worker؛ فایل proxy-worker.js) رو بذار، مثل: "https://hk.example.com" (بدون اسلش آخر). */
-const API_MIRRORS = [];
+const API_MIRRORS = ["https://hokm-proxy.abolfazl-karimi-6450.workers.dev"];
 const trimU = (u) => String(u).replace(/\/+$/, "");
-const APIS = [...new Set(((DEV && Q.get("api")) ? [Q.get("api")] : [FUNCTION_URL, ...API_MIRRORS]).map(trimU))];
+const APIS = [...new Set(((DEV && Q.get("api")) ? [Q.get("api")] : [...API_MIRRORS, FUNCTION_URL]).map(trimU))];
 let apiIdx = 0; try { const sv = localStorage.getItem("hk_api"); const k = APIS.indexOf(sv); if (k > 0) apiIdx = k; } catch (e) {} // آدرسی که دفعه‌ی قبل جواب داده، اول امتحان می‌شه
 const tgNow = () => window.Telegram && window.Telegram.WebApp;
 let tg = tgNow();
@@ -1040,7 +1040,7 @@ def("online", 3000, () => arp([523, 784], "sine", 0.06, 0.1, 0.2));
 const S = { code: "", v: null, off: 0, lastPing: 0, timer: null, stop: false, busy: false, sel: "", handSig: "", chatSeen: -1, on: new Set(), roundKey: "", aceKey: "", sweeping: false, netBad: 0, pick: -1, sndGen: 0, mine: new Set(), tmKey: "", tmRem: false, tmTick: 99, lastSig: "", netDown: false, pl: null, noClick: 0, dragCard: "", drag: false };
 async function api(act, body, quiet) {
   const payload = JSON.stringify(Object.assign({ code: S.code }, body || {}));
-  const multi = APIS.length > 1, tmo = multi ? 7000 : 12000;
+  const multi = APIS.length > 1, tmo = (body && body.wait) ? 16000 : multi ? 7000 : 12000; // long-poll تا ~۹ ثانیه منتظر می‌مونه
   let lastErr = null;
   for (let k = 0; k < APIS.length; k++) {
     const idx = (apiIdx + k) % APIS.length, ctl = new AbortController(), to = setTimeout(() => ctl.abort(), tmo);
@@ -1091,10 +1091,10 @@ async function loop() {
     if (!S.busy) {
       const t0 = performance.now();
       const r = await api("poll", body, true);
-      S.rtt = Math.round(performance.now() - t0); S.nx = typeof r.nx === "number" ? r.nx : -1; if (body.wait) S.lp = !(r.same && S.rtt < 1500); else S.rtt0 = S.rtt; showRtt();
+      S.rtt = Math.round(performance.now() - t0); S.nx = typeof r.nx === "number" ? r.nx : -1; if (body.wait) S.lp = !!r.lp || !(r.same && S.rtt < 1500); else S.rtt0 = S.rtt; showRtt();
       if (r.v) applyView(r.v); else if (r.same) { S.off = r.t - Date.now(); const on = new Set(r.on || []), ch = on.size !== S.on.size || [...on].some((x) => !S.on.has(x)); S.on = on; if (ch) updatePresence(); }
     }
-    const v = S.v; d = v && v.fast ? 400 : v && v.phase === "play" ? (v.me >= 0 && v.turn === v.me ? 1200 : 650) : 1500;
+    const v = S.v; d = v && v.fast ? 300 : v && v.phase === "play" ? (v.me >= 0 && v.turn === v.me ? 900 : 450) : 1200; // فقط وقتی long-poll نیست
     if (S.lp && v && !document.hidden) d = S.busy ? 150 : 30; // سرور خودش منتظر می‌مونه؛ بلافاصله دوباره بپرس (اگه سرور هنوز آپدیت نشده S.lp=false و همون فاصله‌های قبلی می‌مونه)
   } catch (e) {
     if (e.code === "no_room" || e.code === "closed") { toast(ERR[e.code]); goHome(); return; }
