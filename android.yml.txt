@@ -27,6 +27,10 @@ jobs:
       - name: Version
         run: |
           sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
+      - name: کلید امضای ثابت (تا آپدیت روی نسخه‌ی قبلی نصب بشه، بدون پاک کردن)
+        run: |
+          mkdir -p ~/.android
+          cp debug.keystore ~/.android/debug.keystore
       - name: Debug APK (نصب مستقیم روی گوشی)
         run: cd android && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
