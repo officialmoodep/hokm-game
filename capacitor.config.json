@@ -1,6 +1,6 @@
 {
   "appId": "com.hokm.game",
-  "appName": "حکم",
+  "appName": "حکم باز",
   "webDir": "www",
   "backgroundColor": "#0b1a12",
   "android": { "backgroundColor": "#0b1a12" }

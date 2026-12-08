@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b1a12">
-<title>حکم</title>
+<title>حکم باز</title>
 <script>
 /* اسکریپت Mini App تلگرام: بدون مسدود کردن صفحه (اگه telegram.org فیلتر یا کند باشه صفحه معطل نمی‌مونه).
    اول نسخه‌ی کنار همین صفحه (telegram-web-app.js؛ اختیاری)، بعد telegram.org. بدون هیچ‌کدوم هم بازی از initData تو آدرس کار می‌کنه. */
@@ -164,6 +164,7 @@ svg.su{width:1em;height:1em;display:inline-block;vertical-align:-.12em;fill:curr
 .av .ch.img{display:block;width:100%;height:100%}.av .ch.img svg,.av>svg{display:block;width:100%;height:100%;border-radius:50%}
 .av.avbtn{border:0;padding:0;cursor:pointer}.av .edit{position:absolute;bottom:-3px;inset-inline-start:-3px;width:18px;height:18px;border-radius:50%;background:var(--panel);border:1px solid var(--line);font-size:10px;display:flex;align-items:center;justify-content:center}
 .avgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:8px 0 12px}
+#rtt{position:fixed;left:6px;bottom:4px;z-index:5;font:10px/1 monospace;padding:3px 6px;border-radius:8px;background:#0007;color:#9fd;pointer-events:none;opacity:.75}#rtt.mid{color:#fd6}#rtt.bad{color:#f77}
 .avname{display:flex;gap:8px;margin:6px 0 10px}.avname input{flex:1;min-width:0;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:#0006;color:var(--txt);font:inherit;font-size:16px;-webkit-user-select:text;user-select:text}.avname .btn{flex:none}
 .avo{padding:3px;border-radius:50%;border:3px solid transparent;background:none;aspect-ratio:1;display:block}.avo svg{display:block;width:100%;height:100%;border-radius:50%}
 .avo.sel{border-color:var(--gold);box-shadow:0 0 12px 1px var(--gold)}
@@ -652,7 +653,7 @@ html.lowfx .fx-hero,html.lowfx .fx-hero .card{animation:none!important}
   <!-- خانه -->
   <section id="home" class="screen">
     <div class="suits-deco"><span>♠</span><span class="r">♥</span><span>♣</span><span class="r">♦</span></div>
-    <h1>حکم</h1>
+    <h1>حکم باز</h1>
     <p>بازی چهارنفره‌ی دو تیمه؛ با دوستات یا با ربات‌ها.<br>یه میز بساز و لینکش رو بفرست!</p>
     <button class="btn pri" id="hCreate" style="width:100%;max-width:320px">🃏 ساخت میز جدید</button>
     <div class="row" id="hNameRow" style="display:none"><input id="hName" maxlength="16" placeholder="اسمت چیه؟" autocomplete="off"></div>
@@ -899,7 +900,7 @@ function avSvg(i) {
 const avOk = (a) => Number.isInteger(+a) && a !== null && a !== "" && +a >= 0 && +a < AV_N;
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
-const HK_GAP_UI = 1000; // مکث بین ورق‌ها (ms)
+const HK_GAP_UI = 550; // مکث بین ورق‌ها (ms)
 const ERR = {
   auth: "نشست منقضی شده؛ بازی رو دوباره باز کن", no_room: "این میز پیدا نشد (شاید بسته شده)", full: "میز پر است",
   not_host: "فقط میزبان می‌تونه", turn: "نوبت تو نیست", wait: "یه لحظه صبر کن…", follow: "باید هم‌خال بیاری", nocard: "این ورق دست تو نیست", bad: "درخواست نامعتبر",
@@ -1075,18 +1076,26 @@ function applyView(v) {
   const prev = S.v; S.v = v; S.off = v.t - Date.now(); S.on = new Set(v.on || []);
   render(prev, v);
 }
+function showRtt() {
+  let e = document.getElementById("rtt");
+  if (!e) { e = document.createElement("div"); e.id = "rtt"; document.body.appendChild(e); }
+  const ms = S.rtt0 !== undefined ? S.rtt0 : (S.rtt || 0); e.textContent = "📶 " + ms + "ms"; e.className = ms < 450 ? "ok" : ms < 1000 ? "mid" : "bad"; e.style.display = S.code ? "block" : "none";
+}
 async function loop() {
   clearTimeout(S.timer);
   if (!S.code || S.stop) return;
   let d = 1200;
   try {
-    const body = { since: S.v ? S.v.ver : 0 };
+    const body = { since: S.v ? S.v.ver : 0 }; const probe = Date.now() - (S.lastProbe || 0) > 10000; if (probe) S.lastProbe = Date.now(); else if (S.v && !document.hidden) body.wait = 1; // long-poll: سرور تا لحظه‌ی تغییر نگه می‌داره (هر ۱۰ ثانیه یه poll فوری برای سنجشِ تاخیرِ واقعی)
     if (Date.now() - S.lastPing > 5000) { body.ping = true; S.lastPing = Date.now(); }
     if (!S.busy) {
+      const t0 = performance.now();
       const r = await api("poll", body, true);
+      S.rtt = Math.round(performance.now() - t0); S.nx = typeof r.nx === "number" ? r.nx : -1; if (body.wait) S.lp = !(r.same && S.rtt < 1500); else S.rtt0 = S.rtt; showRtt();
       if (r.v) applyView(r.v); else if (r.same) { S.off = r.t - Date.now(); const on = new Set(r.on || []), ch = on.size !== S.on.size || [...on].some((x) => !S.on.has(x)); S.on = on; if (ch) updatePresence(); }
     }
     const v = S.v; d = v && v.fast ? 400 : v && v.phase === "play" ? (v.me >= 0 && v.turn === v.me ? 1200 : 650) : 1500;
+    if (S.lp && v && !document.hidden) d = S.busy ? 150 : 30; // سرور خودش منتظر می‌مونه؛ بلافاصله دوباره بپرس (اگه سرور هنوز آپدیت نشده S.lp=false و همون فاصله‌های قبلی می‌مونه)
   } catch (e) {
     if (e.code === "no_room" || e.code === "closed") { toast(ERR[e.code]); goHome(); return; }
     if (e.code === "auth") { toast(ERR.auth); return; }
@@ -1421,8 +1430,13 @@ function cutFx(e, name) {
   const b = el("div", "cutb", "✂️ " + esc(name) + " برید!"); t.appendChild(b); setTimeout(() => b.remove(), 1900);
   haptic("heavy"); // صدا: soundEvents
 }
+function fanStp(n) { return n > 9 ? 1.6 : n > 6 ? 2.7 : 3.6; } // زاویه‌ی بین ورق‌ها در بادبزن (درجه)
 function layoutHand(n) {
-  const h = $("#hand"), W = h.clientWidth - 8, cw = Math.max(40, Math.min(72, W / (1 + (Math.max(n, 1) - 1) * 0.5)));
+  // اندازه‌ی ورق طوری که کلِ بادبزن (با چرخشِ ورق‌های دو سر) تو عرض صفحه جا بشه و گوشه‌ها بریده نشن
+  const h = $("#hand"), avail = h.clientWidth - 6, k = Math.max(n, 1);
+  const th = ((k - 1) / 2) * fanStp(k) * Math.PI / 180, sn = Math.abs(Math.sin(th)), cs = Math.cos(th);
+  let cw = 72;
+  for (; cw > 34; cw--) { const ext = (cw / 2) * cs + 1.5 * (cw * 1.4) * sn; if (2 * (((k - 1) / 2) * 0.5 * cw + ext) <= avail) break; }
   h.style.setProperty("--cw", cw + "px"); return cw;
 }
 function renderHand(prev, v) {
@@ -1904,91 +1918,104 @@ const code = startCode() || (lsGet("hk_last") || "");
     var hand = $1("#hand");
     if (hand && window.MutationObserver) new MutationObserver(function () {
       var cs = hand.children, n = cs.length; if (n < 2) return;
-      var stp = n > 9 ? 2.1 : n > 6 ? 2.9 : 3.8;
+      var stp = fanStp(n);
       for (var i = 0; i < n; i++) { var t = i - (n - 1) / 2; cs[i].style.rotate = (t * stp).toFixed(2) + "deg"; cs[i].style.translate = "0 " + (t * t * (n > 9 ? 0.36 : 0.6)).toFixed(1) + "px"; }
     }).observe(hand, { childList: true });
   } catch (e) {}
 
   /* ═════════ موسیقی ═════════
-     مُدِ «شور/دشتی»‌گونه روی ر (D): ر مینور → سی‌بمل → دو → ر مینور | سل مینور → سی‌بمل → دو → لا ماژور.
-     پدِ نرم + سنتورِ پلنگی (تصادفیِ هدایت‌شده) + بیس؛ با ریورب و دیلی. فقط تو خانه و لابی پخش می‌شه و با شروع بازی محو می‌شه. */
+     شاد و پرانرژی: دو ماژور، ریتمِ ~۱۲۰، آکوردهای I–V–vi–IV، آرپژِ کالیمبا‌مانند، بیسِ جهنده و ضرب‌ِ ملایم.
+     فقط تو خانه و لابی پخش می‌شه و با شروع بازی محو می‌شه. (سبک: بدون فیلتر سنگین، ریورب کوتاه) */
   var musicOn = ls("hk_music") !== "0";
-  var G = null, playing = false, timer = 0, nextT = 0, step = 0, last = 74, lastNote = 0;
+  var G = null, playing = false, timer = 0, nextT = 0, step = 0, last = 74, lastNote = 0, pat = [0, 1, 2, 3, 2, 1, 2, 3];
   var mf = function (m) { return 440 * Math.pow(2, (m - 69) / 12); };
   var CH = [
-    { b: 38, n: [50, 57, 62, 65] },  // Dm
-    { b: 34 + 12, n: [53, 58, 62, 65] }, // Bb
-    { b: 36 + 12, n: [55, 60, 64, 67] }, // C
-    { b: 38, n: [50, 57, 62, 65] },  // Dm
-    { b: 43, n: [50, 55, 58, 62] },  // Gm
-    { b: 46, n: [53, 58, 62, 65] },  // Bb
-    { b: 48, n: [55, 60, 64, 67] },  // C
-    { b: 45, n: [52, 57, 61, 64] }   // A (با فا دیز... سی‌کرن حسی)
+    { b: 36, n: [60, 64, 67, 72] },  // C
+    { b: 43, n: [59, 62, 67, 71] },  // G
+    { b: 45, n: [60, 64, 69, 72] },  // Am
+    { b: 41, n: [60, 65, 69, 72] },  // F
+    { b: 36, n: [60, 64, 67, 72] },  // C
+    { b: 43, n: [59, 62, 67, 71] },  // G
+    { b: 41, n: [60, 65, 69, 72] },  // F
+    { b: 43, n: [62, 67, 71, 74] }   // G (برگشت به ابتدا)
   ];
-  var SCALE = [62, 64, 65, 67, 69, 70, 72, 74, 76, 77, 79, 81]; // ر مینور طبیعی
-  var BEAT = 0.82, EIGHTH = BEAT / 2;
+  var PENTA = [72, 74, 76, 79, 81, 84]; // دو ماژور پنتاتونیک: ردیفِ بالا برای نقش‌های ریز
+  var PATS = [[0, 1, 2, 3, 2, 1, 2, 3], [0, 2, 1, 3, 2, 3, 1, 2], [0, 1, 2, 1, 3, 2, 1, 2], [2, 1, 0, 1, 2, 3, 2, 1]];
+  var BEAT = 0.5, EIGHTH = BEAT / 2, NOISE = null;
 
   function build() {
     if (G || !AC || !MASTER) return !!G;
     var out = AC.createGain(); out.gain.value = 0; out.connect(MASTER);
     var bus = AC.createGain(); bus.gain.value = 1;
-    var dry = AC.createGain(); dry.gain.value = 0.8; bus.connect(dry); dry.connect(out);
-    var len = (AC.sampleRate * 1.4) | 0, ir = AC.createBuffer(2, len, AC.sampleRate);
-    for (var c = 0; c < 2; c++) { var d = ir.getChannelData(c); for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.7); }
-    var cv = AC.createConvolver(); cv.buffer = ir; var rg = AC.createGain(); rg.gain.value = 0.55; bus.connect(cv); cv.connect(rg); rg.connect(out);
-    var dl = AC.createDelay(1.5); dl.delayTime.value = BEAT * 0.75; var fb = AC.createGain(); fb.gain.value = 0.34;
-    var lp = AC.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2300; var dg = AC.createGain(); dg.gain.value = 0.32;
+    var dry = AC.createGain(); dry.gain.value = 0.85; bus.connect(dry); dry.connect(out);
+    var len = (AC.sampleRate * 0.9) | 0, ir = AC.createBuffer(2, len, AC.sampleRate);
+    for (var c = 0; c < 2; c++) { var d = ir.getChannelData(c); for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.8); }
+    var cv = AC.createConvolver(); cv.buffer = ir; var rg = AC.createGain(); rg.gain.value = 0.3; bus.connect(cv); cv.connect(rg); rg.connect(out);
+    var dl = AC.createDelay(1.0); dl.delayTime.value = EIGHTH * 3; var fb = AC.createGain(); fb.gain.value = 0.28;
+    var lp = AC.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 3200; var dg = AC.createGain(); dg.gain.value = 0.22;
     bus.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(dg); dg.connect(out);
+    var nl = (AC.sampleRate * 0.25) | 0; NOISE = AC.createBuffer(1, nl, AC.sampleRate); var nd = NOISE.getChannelData(0); for (var k = 0; k < nl; k++) nd[k] = Math.random() * 2 - 1;
     G = { out: out, bus: bus };
     return true;
   }
-  function pad(freq, t, dur, vol) {
-    var f = AC.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 1000; var g = AC.createGain();
-    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 2.2); g.gain.setValueAtTime(vol, t + dur); g.gain.linearRampToValueAtTime(0.0001, t + dur + 2.6);
+  function pad(freq, t, dur, vol) { // پدِ روشن و کوتاه (فقط یه لایه)
+    var f = AC.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 2400; var g = AC.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.35); g.gain.setValueAtTime(vol, t + dur * 0.8); g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.5);
     f.connect(g); g.connect(G.bus);
-    [["sine", -4], ["triangle", 5]].forEach(function (o) {
-      var s = AC.createOscillator(); s.type = o[0]; s.frequency.value = freq; s.detune.value = o[1]; s.connect(f); s.start(t); s.stop(t + dur + 2.8);
-    });
+    var s = AC.createOscillator(); s.type = "triangle"; s.frequency.value = freq; s.detune.value = (Math.random() - 0.5) * 8; s.connect(f); s.start(t); s.stop(t + dur + 0.6);
   }
-  function pluck(freq, t, vol) {
-    var f = AC.createBiquadFilter(); f.type = "lowpass"; f.frequency.setValueAtTime(4200, t); f.frequency.exponentialRampToValueAtTime(900, t + 1.2);
-    var g = AC.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.9);
+  function pluck(freq, t, vol) { // کالیمبا/ماریمبا: برّاق و کوتاه
+    var f = AC.createBiquadFilter(); f.type = "lowpass"; f.frequency.setValueAtTime(6500, t); f.frequency.exponentialRampToValueAtTime(1800, t + 0.5);
+    var g = AC.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.0);
     f.connect(g); g.connect(G.bus);
-    var a = AC.createOscillator(); a.type = "triangle"; a.frequency.value = freq; a.connect(f); a.start(t); a.stop(t + 2);
-    var b = AC.createOscillator(); b.type = "sine"; b.frequency.value = freq * 2.003; var bg = AC.createGain(); bg.gain.value = 0.35; b.connect(bg); bg.connect(f); b.start(t); b.stop(t + 1.2);
+    var a = AC.createOscillator(); a.type = "triangle"; a.frequency.value = freq; a.connect(f); a.start(t); a.stop(t + 1.05);
+    var b = AC.createOscillator(); b.type = "sine"; b.frequency.value = freq * 3.01; var bg = AC.createGain(); bg.gain.value = 0.22; b.connect(bg); bg.connect(f); b.start(t); b.stop(t + 0.35);
   }
-  function bass(freq, t, dur) {
-    var g = AC.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.1, t + 0.7); g.gain.linearRampToValueAtTime(0.0001, t + dur + 1.4);
-    g.connect(G.bus); var s = AC.createOscillator(); s.type = "sine"; s.frequency.value = freq; s.connect(g); s.start(t); s.stop(t + dur + 1.5);
+  function bassHit(freq, t, vol) { // بیسِ جهنده
+    var g = AC.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+    g.connect(G.bus); var s = AC.createOscillator(); s.type = "triangle"; s.frequency.value = freq; s.connect(g); s.start(t); s.stop(t + 0.45);
+  }
+  function kick(t) {
+    var g = AC.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    g.connect(G.out); var s = AC.createOscillator(); s.type = "sine"; s.frequency.setValueAtTime(130, t); s.frequency.exponentialRampToValueAtTime(48, t + 0.16); s.connect(g); s.start(t); s.stop(t + 0.25);
+  }
+  function hat(t, vol) {
+    if (!NOISE) return; var s = AC.createBufferSource(); s.buffer = NOISE; var f = AC.createBiquadFilter(); f.type = "highpass"; f.frequency.value = 7000;
+    var g = AC.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05); s.connect(f); f.connect(g); g.connect(G.out); s.start(t); s.stop(t + 0.06);
   }
   function schedule() {
     if (!playing || !AC) return;
-    while (nextT < AC.currentTime + 1.4) {
-      var inChord = step % 16, ch = CH[((step / 16) | 0) % CH.length];
+    while (nextT < AC.currentTime + 1.2) {
+      var inChord = step % 8, ci = (step / 8) | 0, ch = CH[ci % CH.length];
       if (inChord === 0) {
-        var dur = EIGHTH * 16;
-        ch.n.forEach(function (m, i) { pad(mf(m), nextT + i * 0.12, dur, 0.034); });
-        bass(mf(ch.b), nextT, dur * 0.9);
-        if ((((step / 16) | 0) % 2) === 1) pluck(mf(ch.n[3] + 24 > 91 ? ch.n[3] + 12 : ch.n[3] + 24), nextT + EIGHTH * 8, 0.035); // زنگوله‌ی بلند
+        pat = PATS[(Math.random() * PATS.length) | 0];
+        var dur = EIGHTH * 8;
+        ch.n.slice(0, 3).forEach(function (m, i) { pad(mf(m - 12), nextT + i * 0.03, dur, 0.022); });
       }
-      var strong = inChord % 4 === 0;
-      if (Math.random() < (strong ? 0.8 : 0.46)) {
-        var cands = strong ? ch.n.map(function (m) { return m + 12; }).concat(SCALE) : SCALE, best = cands[0], bd = 99;
-        for (var tries = 0; tries < 4; tries++) {
-          var c = cands[(Math.random() * cands.length) | 0], dd = Math.abs(c - last) + (c === last ? 3 : 0) + (c > 80 ? 4 : 0);
-          if (dd < bd) { bd = dd; best = c; }
-        }
-        last = best; lastNote = best;
-        pluck(mf(best), nextT + (Math.random() * 0.02), 0.05 + Math.random() * 0.03);
-        if (Math.random() < 0.09) pluck(mf(best + (Math.random() < 0.5 ? 2 : -2)), nextT + EIGHTH * 0.5, 0.03); // نقشِ ریز (گراس‌نوت)
+      // بیسِ «اوم‌پا»
+      if (inChord === 0) bassHit(mf(ch.b), nextT, 0.13);
+      else if (inChord === 3) bassHit(mf(ch.b + 12), nextT, 0.06);
+      else if (inChord === 4) bassHit(mf(ch.b + 7), nextT, 0.1);
+      else if (inChord === 6) bassHit(mf(ch.b + 12), nextT, 0.07);
+      // ضرب
+      if (inChord === 0 || inChord === 4) kick(nextT);
+      hat(nextT, inChord % 2 ? 0.02 : 0.011);
+      // آرپژِ کالیمبایی؛ قدم‌های فرد یه اکتاو بالاتر تا بپره
+      var strong = inChord % 2 === 0;
+      if (Math.random() < (strong ? 0.96 : 0.82)) {
+        var m = ch.n[pat[inChord]] + (strong ? 0 : 12);
+        last = m; lastNote = m;
+        pluck(mf(m), nextT + Math.random() * 0.01, strong ? 0.062 : 0.045);
       }
+      // نقشِ ریزِ شاد روی ضرب‌های ضعیف
+      if (inChord % 4 === 3 && Math.random() < 0.35) pluck(mf(PENTA[(Math.random() * PENTA.length) | 0]), nextT + EIGHTH * 0.5, 0.034);
       nextT += EIGHTH; step++;
     }
   }
   function start() {
     if (playing || !build()) return;
     playing = true; nextT = AC.currentTime + 0.15; step = 0; last = 74;
-    G.out.gain.cancelScheduledValues(AC.currentTime); G.out.gain.setValueAtTime(Math.max(G.out.gain.value, 0.0001), AC.currentTime); G.out.gain.linearRampToValueAtTime(0.55, AC.currentTime + 3.5);
+    G.out.gain.cancelScheduledValues(AC.currentTime); G.out.gain.setValueAtTime(Math.max(G.out.gain.value, 0.0001), AC.currentTime); G.out.gain.linearRampToValueAtTime(0.6, AC.currentTime + 1.5);
     schedule(); timer = setInterval(schedule, 350);
   }
   function stop() {
